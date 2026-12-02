@@ -34,8 +34,10 @@ app_license = "mit"
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/frappe_timeline_replay/css/frappe_timeline_replay.css"
-# app_include_js = "/assets/frappe_timeline_replay/js/frappe_timeline_replay.js"
+app_include_css = "/assets/frappe_timeline_replay/css/timeline_replay.css"
+app_include_js = "/assets/frappe_timeline_replay/js/timeline_replay_button.js"
+
+extend_bootinfo = "frappe_timeline_replay.boot.extend_bootinfo"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/frappe_timeline_replay/css/frappe_timeline_replay.css"
@@ -96,7 +98,8 @@ app_license = "mit"
 # ------------
 
 # before_install = "frappe_timeline_replay.install.before_install"
-# after_install = "frappe_timeline_replay.install.after_install"
+after_install = "frappe_timeline_replay.install.after_install"
+after_migrate = "frappe_timeline_replay.install.after_migrate"
 
 # Uninstallation
 # ------------
@@ -159,13 +162,19 @@ app_license = "mit"
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"*": {
+		"before_save": "frappe_timeline_replay.services.audit_service.handle_before_action",
+		"before_submit": "frappe_timeline_replay.services.audit_service.handle_before_action",
+		"before_update_after_submit": "frappe_timeline_replay.services.audit_service.handle_before_action",
+		"before_cancel": "frappe_timeline_replay.services.audit_service.handle_before_action",
+		"on_update": "frappe_timeline_replay.services.audit_service.handle_on_update",
+		"on_submit": "frappe_timeline_replay.services.audit_service.handle_on_submit",
+		"on_update_after_submit": "frappe_timeline_replay.services.audit_service.handle_on_update_after_submit",
+		"on_cancel": "frappe_timeline_replay.services.audit_service.handle_on_cancel",
+		"on_change": "frappe_timeline_replay.services.audit_service.handle_on_change",
+	}
+}
 
 # Scheduled Tasks
 # ---------------

@@ -1,0 +1,142 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-30 10:25:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ref_doctype",
+  "docname",
+  "event_type",
+  "sequence_no",
+  "column_break_tae",
+  "event_timestamp",
+  "actor",
+  "version_ref",
+  "trigger_section",
+  "trigger_doctype",
+  "trigger_docname",
+  "trigger_event",
+  "data_section",
+  "changes_data",
+  "snapshot_data"
+ ],
+ "fields": [
+  {
+   "fieldname": "ref_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Reference DocType",
+   "options": "DocType",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "docname",
+   "fieldtype": "Dynamic Link",
+   "in_list_view": 1,
+   "label": "Document Name",
+   "options": "ref_doctype",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "default": "Submitted",
+   "fieldname": "event_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Event Type",
+   "options": "Submitted\nUpdated\nCancelled",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "sequence_no",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Sequence No",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_tae",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "event_timestamp",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Event Timestamp",
+   "reqd": 1
+  },
+  {
+   "fieldname": "actor",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Actor"
+  },
+  {
+   "fieldname": "version_ref",
+   "fieldtype": "Data",
+   "label": "Related Version"
+  },
+  {
+   "fieldname": "trigger_section",
+   "fieldtype": "Section Break",
+   "label": "Trigger Provenance"
+  },
+  {
+   "fieldname": "trigger_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Triggered By DocType",
+   "options": "DocType",
+   "search_index": 1
+  },
+  {
+   "fieldname": "trigger_docname",
+   "fieldtype": "Dynamic Link",
+   "in_list_view": 1,
+   "label": "Triggered By Document",
+   "options": "trigger_doctype",
+   "search_index": 1
+  },
+  {
+   "fieldname": "trigger_event",
+   "fieldtype": "Link",
+   "label": "Trigger Audit Event",
+   "options": "Timeline Audit Event",
+   "search_index": 1
+  },
+  {
+   "fieldname": "data_section",
+   "fieldtype": "Section Break",
+   "label": "Audit Payload"
+  },
+  {
+   "fieldname": "changes_data",
+   "fieldtype": "Long Text",
+   "label": "Changes Data (JSON)"
+  },
+  {
+   "fieldname": "snapshot_data",
+   "fieldtype": "Long Text",
+   "label": "Snapshot Data (JSON)"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-30 10:25:00.000000",
+ "modified_by": "Administrator",
+ "module": "Interactive Timeline Replay",
+ "name": "Timeline Audit Event",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "sequence_no",
+ "sort_order": "ASC",
+ "states": []
+}

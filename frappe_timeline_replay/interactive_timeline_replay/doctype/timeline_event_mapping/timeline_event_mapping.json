@@ -1,0 +1,97 @@
+{
+ "actions": [],
+ "autoname": "field:mapping_name",
+ "creation": "2026-11-25 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "mapping_name",
+  "source_record_type",
+  "source_action",
+  "column_break_em",
+  "normalized_event_type",
+  "enabled",
+  "priority"
+ ],
+ "fields": [
+  {
+   "fieldname": "mapping_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Mapping Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "Comment",
+   "fieldname": "source_record_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Source Record Type",
+   "options": "Version\nComment\nActivity Log\nDocument Lifecycle",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_action",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Source Action / Comment Type",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_em",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Activity",
+   "fieldname": "normalized_event_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Normalized Event Type",
+   "options": "Created\nUpdated\nSubmitted\nCancelled\nAmended\nComment\nWorkflow\nActivity",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "default": "10",
+   "fieldname": "priority",
+   "fieldtype": "Int",
+   "label": "Priority"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-25 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Interactive Timeline Replay",
+ "name": "Timeline Event Mapping",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "All"
+  }
+ ],
+ "sort_field": "priority",
+ "sort_order": "ASC",
+ "states": []
+}

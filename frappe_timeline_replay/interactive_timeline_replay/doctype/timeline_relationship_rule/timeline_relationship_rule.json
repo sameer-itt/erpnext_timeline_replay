@@ -1,0 +1,180 @@
+{
+ "actions": [],
+ "autoname": "field:rule_name",
+ "creation": "2026-11-25 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "rule_name",
+  "workflow_family",
+  "traversal_enabled",
+  "column_break_top",
+  "direction",
+  "display_priority",
+  "max_traversal_depth",
+  "mapping_section",
+  "source_doctype",
+  "target_doctype",
+  "relationship_label",
+  "column_break_map",
+  "link_type",
+  "source_child_table",
+  "source_field",
+  "dynamic_doctype_field",
+  "target_field",
+  "notes_section",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "rule_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Rule Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "P2P",
+   "fieldname": "workflow_family",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Workflow Family",
+   "options": "P2P\nO2C\nShared",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "traversal_enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Traversal Enabled"
+  },
+  {
+   "fieldname": "column_break_top",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Both",
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Direction",
+   "options": "Upstream\nDownstream\nBoth",
+   "reqd": 1
+  },
+  {
+   "default": "10",
+   "fieldname": "display_priority",
+   "fieldtype": "Int",
+   "label": "Display Priority"
+  },
+  {
+   "default": "0",
+   "description": "0 uses global Maximum Traversal Depth from Timeline Replay Settings.",
+   "fieldname": "max_traversal_depth",
+   "fieldtype": "Int",
+   "label": "Maximum Traversal Depth"
+  },
+  {
+   "fieldname": "mapping_section",
+   "fieldtype": "Section Break",
+   "label": "Relationship Mapping"
+  },
+  {
+   "fieldname": "source_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Source DocType",
+   "options": "DocType",
+   "reqd": 1
+  },
+  {
+   "fieldname": "target_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Target DocType",
+   "options": "DocType",
+   "reqd": 1
+  },
+  {
+   "fieldname": "relationship_label",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Relationship Label",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_map",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Child Table Link",
+   "fieldname": "link_type",
+   "fieldtype": "Select",
+   "label": "Link Type",
+   "options": "Header Link\nChild Table Link\nChild Table Dynamic Link\nAmendment",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_child_table",
+   "fieldtype": "Data",
+   "label": "Source Child Table Fieldname"
+  },
+  {
+   "fieldname": "source_field",
+   "fieldtype": "Data",
+   "label": "Source Field",
+   "reqd": 1
+  },
+  {
+   "fieldname": "dynamic_doctype_field",
+   "fieldtype": "Data",
+   "label": "Dynamic DocType Field"
+  },
+  {
+   "fieldname": "target_field",
+   "fieldtype": "Data",
+   "label": "Target Field"
+  },
+  {
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-25 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Interactive Timeline Replay",
+ "name": "Timeline Relationship Rule",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "All"
+  }
+ ],
+ "sort_field": "display_priority",
+ "sort_order": "ASC",
+ "states": []
+}

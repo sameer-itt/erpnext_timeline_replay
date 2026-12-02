@@ -1,0 +1,125 @@
+{
+ "actions": [],
+ "creation": "2026-11-25 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "general_section",
+  "enabled",
+  "max_traversal_depth",
+  "max_nodes",
+  "column_break_gen",
+  "max_events",
+  "inaccessible_node_policy",
+  "history_sources_section",
+  "include_comments",
+  "include_activity_log",
+  "include_workflow_logs",
+  "supported_doctypes_section",
+  "enabled_doctypes"
+ ],
+ "fields": [
+  {
+   "fieldname": "general_section",
+   "fieldtype": "Section Break",
+   "label": "General & Traversal Limits"
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enable Timeline Replay"
+  },
+  {
+   "default": "8",
+   "fieldname": "max_traversal_depth",
+   "fieldtype": "Int",
+   "label": "Maximum Traversal Depth"
+  },
+  {
+   "default": "50",
+   "fieldname": "max_nodes",
+   "fieldtype": "Int",
+   "label": "Maximum Nodes per Journey"
+  },
+  {
+   "fieldname": "column_break_gen",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "500",
+   "fieldname": "max_events",
+   "fieldtype": "Int",
+   "label": "Maximum Events per Journey"
+  },
+  {
+   "default": "Hide",
+   "description": "Hide is the safer default: unauthorized document identifiers and metadata are never disclosed.",
+   "fieldname": "inaccessible_node_policy",
+   "fieldtype": "Select",
+   "label": "Inaccessible Linked Document Policy",
+   "options": "Hide\nRestricted Placeholder"
+  },
+  {
+   "fieldname": "history_sources_section",
+   "fieldtype": "Section Break",
+   "label": "History Sources"
+  },
+  {
+   "default": "1",
+   "fieldname": "include_comments",
+   "fieldtype": "Check",
+   "label": "Include Comments & Info Logs"
+  },
+  {
+   "default": "1",
+   "fieldname": "include_activity_log",
+   "fieldtype": "Check",
+   "label": "Include Activity Log Records"
+  },
+  {
+   "default": "1",
+   "fieldname": "include_workflow_logs",
+   "fieldtype": "Check",
+   "label": "Include Workflow Logs"
+  },
+  {
+   "fieldname": "supported_doctypes_section",
+   "fieldtype": "Section Break",
+   "label": "Configured Starting DocTypes (P2P & O2C)"
+  },
+  {
+   "fieldname": "enabled_doctypes",
+   "fieldtype": "Table",
+   "label": "Enabled DocTypes",
+   "options": "Timeline Supported DocType"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-25 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Interactive Timeline Replay",
+ "name": "Timeline Replay Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "All"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
