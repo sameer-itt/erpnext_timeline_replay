@@ -4,12 +4,12 @@ authors = [
     { name = "Custom", email = "dev@example.com"}
 ]
 description = "A unified transaction journey, audit history and historical replay utility for Frappe ERPNext"
-requires-python = ">=3.10"
+requires-python = ">=3.14"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # "frappe>=15.0.0,<16.0.0" # Installed and managed by bench.
-    # "erpnext>=15.0.0,<16.0.0" # Installed and managed by bench.
+    # "frappe>=16.0.0,<17.0.0" # Installed and managed by bench.
+    # "erpnext>=16.0.0,<17.0.0" # Installed and managed by bench.
 ]
 
 [build-system]
@@ -26,7 +26,7 @@ packages = []
 
 [tool.ruff]
 line-length = 110
-target-version = "py310"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = [
