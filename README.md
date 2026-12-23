@@ -63,10 +63,9 @@ A unified transaction journey visualizer, audit history viewer, and chronologica
 
 ## Requirements
 
-| Branch | Frappe / ERPNext | Python | Required Apps | External PyPI Deps |
-|---|---|---|---|---|
-| **`version-16`** | `v16` | `>= 3.14` | `erpnext` | None |
-| **`version-15`** | `v15` | `>= 3.10` | `erpnext` | None |
+| Frappe / ERPNext | Python | Required Apps | External PyPI Deps |
+|---|---|---|---|
+| `v16` | `>= 3.14` | `erpnext` | None |
 
 ---
 
@@ -74,12 +73,7 @@ A unified transaction journey visualizer, audit history viewer, and chronologica
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-
-# For Frappe / ERPNext v16
 bench get-app https://github.com/sameer-itt/erpnext_timeline_replay --branch version-16
-
-# For Frappe / ERPNext v15
-bench get-app https://github.com/sameer-itt/erpnext_timeline_replay --branch version-15
 
 # Install on your site (runs seed_defaults automatically)
 bench --site <your-site> install-app frappe_timeline_replay
@@ -160,10 +154,9 @@ The test suite covers configuration/exclusions, P2P partial receipts & payments,
 
 ---
 
-## Branch Policy & Contributing
+## Contributing
 
-- **`version-16`**: active branch for Frappe/ERPNext v16 and all new features.
-- **`version-15`**: Frappe/ERPNext v15 compatibility and bug/security fixes.
+This branch (`version-16`) targets **Frappe / ERPNext v16** and receives all new features.
 
 Development formatting uses `pre-commit` (`ruff`, `eslint`, `prettier`, `pyupgrade`):
 
