@@ -4,13 +4,30 @@ A unified transaction journey, audit history and historical replay utility for F
 
 ### Installation
 
-You can install this app using the [bench](https://github.com/frappe/bench) CLI:
+Choose the branch that matches your Frappe / ERPNext version:
+
+#### Frappe / ERPNext v16 (`Python >= 3.14`)
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch version-16
-bench install-app frappe_timeline_replay
+bench get-app https://github.com/sameer-itt/erpnext_timeline_replay --branch version-16
+bench --site <your-site> install-app frappe_timeline_replay
 ```
+
+#### Frappe / ERPNext v15 (`Python >= 3.10`)
+
+```bash
+cd $PATH_TO_YOUR_BENCH
+bench get-app https://github.com/sameer-itt/erpnext_timeline_replay --branch version-15
+bench --site <your-site> install-app frappe_timeline_replay
+```
+
+### Requirements & Notes
+
+- Requires `erpnext` (no additional external PyPI dependencies).
+- Works retroactively on existing historical ERPNext documents via link traversal, `Version`, `Comment`, and `Activity Log`; immutable `Timeline Audit Event` snapshots and cross-document trigger provenance are captured from installation onward.
+- Uses cross-DocType batched tuple-`IN` loading (chunked for large datasets), skips heavy `snapshot_data` blobs during timeline list fetches, caches negative BFS lookups, and selectively loads child tables that have `track_changes` or referenced `row_changed` diffs.
+- All new features target **`version-16`**; **`version-15`** receives critical compatibility/bug fixes.
 
 ### Contributing
 

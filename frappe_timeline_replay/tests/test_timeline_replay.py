@@ -4,7 +4,10 @@
 import json
 
 import frappe
-from frappe.tests import IntegrationTestCase
+try:
+	from frappe.tests import IntegrationTestCase as BaseTestCase
+except ImportError:
+	from frappe.tests.utils import FrappeTestCase as BaseTestCase
 from frappe.utils import add_days, nowdate
 
 from frappe_timeline_replay.api.timeline import (
@@ -20,7 +23,7 @@ from frappe_timeline_replay.services.config_service import EXCLUDED_DOCTYPES
 from frappe_timeline_replay.services.journey_service import make_node_id
 
 
-class TestInteractiveTimelineReplay(IntegrationTestCase):
+class TestInteractiveTimelineReplay(BaseTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()

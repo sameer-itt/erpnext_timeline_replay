@@ -76,8 +76,9 @@ def get_replay_journey(
 	parsed_filters = _parse_arg(filters, {})
 
 	journey = build_journey(doctype, name, parsed_options)
-	node_ids = [n["node_id"] for n in journey["nodes"] if not n.get("is_restricted")]
-	history = collect_journey_events(node_ids, parsed_filters)
+	preauthorized = {n["node_id"]: n for n in journey["nodes"] if not n.get("is_restricted")}
+	node_ids = list(preauthorized.keys())
+	history = collect_journey_events(node_ids, parsed_filters, preauthorized_nodes=preauthorized)
 
 	# Attach per-node completeness onto graph nodes for direct visual badges
 	completeness_map = history.get("node_completeness", {})

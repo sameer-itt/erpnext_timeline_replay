@@ -9,9 +9,11 @@ from frappe import _
 
 from frappe_timeline_replay.services.config_service import (
 	EXCLUDED_DOCTYPES,
+	chunk_list,
 	get_enabled_doctypes_map,
 	get_relationship_rules,
 	get_settings,
+	has_read_permission,
 )
 
 P2P_REF_DOCTYPES = frozenset(
@@ -64,7 +66,7 @@ def build_journey(doctype: str, name: str, options: dict | None = None) -> dict:
 		frappe.throw(_("{0} {1} not found.").format(doctype, name), frappe.DoesNotExistError)
 
 	# Enforce read permission (Role, User Permissions, Company restrictions) on starting document
-	start_doc = frappe.get_lazy_doc(doctype, name)
+	start_doc = frappe.get_lazy_doc(doctype, name) if hasattr(frappe, "get_lazy_doc") else frappe.get_doc(doctype, name)
 	start_doc.check_permission("read")
 
 	scope = (options.get("scope") or "all").lower()
@@ -107,9 +109,11 @@ def build_journey(doctype: str, name: str, options: dict | None = None) -> dict:
 		"relation_to_start": "start",
 	}
 
-	# BFS queue items: (doctype, name, depth, path_direction)
-	# path_direction helps enforce strict upstream/downstream scope when requested
+	# BFS queue items: (doctype, name, depth)
+	# Keep negative lookup caches across BFS levels so missing/restricted docs are checked once
 	visited = {(doctype, name)}
+	unauthorized_keys = set()
+	missing_keys = set()
 	frontier = [(doctype, name, 0)]
 
 	while frontier:
@@ -199,12 +203,11 @@ def build_journey(doctype: str, name: str, options: dict | None = None) -> dict:
 		# Group newly discovered candidate nodes for batched existence + permission checks
 		unseen_by_dt = defaultdict(set)
 		for _cur_dt, _cur_name, nbr_dt, nbr_name, _edge_info, _nbr_depth in next_candidates:
-			if (nbr_dt, nbr_name) not in visited:
+			key = (nbr_dt, nbr_name)
+			if key not in visited and key not in unauthorized_keys and key not in missing_keys:
 				unseen_by_dt[nbr_dt].add(nbr_name)
 
 		authorized_summaries = {}
-		unauthorized_keys = set()
-		missing_keys = set()
 
 		for nbr_dt, nbr_names in unseen_by_dt.items():
 			existing_map = _fetch_doc_summaries(nbr_dt, list(nbr_names), enabled_map)
@@ -329,7 +332,7 @@ def _resolve_workflow_family(doctype: str, name: str, enabled_map: dict) -> str:
 
 def _user_can_read(doctype: str, name: str) -> bool:
 	try:
-		return bool(frappe.permissions.has_permission(doctype, "read", doc=name, print_logs=False))
+		return has_read_permission(doctype, name)
 	except frappe.DoesNotExistError:
 		return False
 
@@ -420,12 +423,15 @@ def _query_upstream_targets(rule, docnames: list[str]) -> list[tuple[str, str]]:
 		meta = frappe.get_meta(src_dt)
 		if not meta.has_field(src_field):
 			return []
-		rows = frappe.get_all(
-			src_dt,
-			filters={"name": ("in", docnames), src_field: ("is", "set")},
-			fields=["name", src_field],
-		)
-		return [(r["name"], r[src_field]) for r in rows if r.get(src_field)]
+		out = []
+		for chunk in chunk_list(docnames):
+			rows = frappe.get_all(
+				src_dt,
+				filters={"name": ("in", chunk), src_field: ("is", "set")},
+				fields=["name", src_field],
+			)
+			out.extend((r["name"], r[src_field]) for r in rows if r.get(src_field))
+		return out
 
 	if rule.link_type in ("Child Table Link", "Child Table Dynamic Link"):
 		child_dt = _get_child_doctype(src_dt, rule.source_child_table)
@@ -434,24 +440,26 @@ def _query_upstream_targets(rule, docnames: list[str]) -> list[tuple[str, str]]:
 		child_meta = frappe.get_meta(child_dt)
 		if not child_meta.has_field(src_field):
 			return []
-		filters = {
-			"parent": ("in", docnames),
-			"parenttype": src_dt,
-			src_field: ("is", "set"),
-		}
-		if rule.link_type == "Child Table Dynamic Link":
-			dyn_field = rule.dynamic_doctype_field
-			if not dyn_field or not child_meta.has_field(dyn_field):
-				return []
-			filters[dyn_field] = rule.target_doctype
-
-		rows = frappe.get_all(
-			child_dt,
-			filters=filters,
-			fields=["parent", src_field],
-			distinct=True,
-		)
-		return [(r["parent"], r[src_field]) for r in rows if r.get(src_field)]
+		dyn_field = rule.dynamic_doctype_field
+		if rule.link_type == "Child Table Dynamic Link" and (not dyn_field or not child_meta.has_field(dyn_field)):
+			return []
+		out = []
+		for chunk in chunk_list(docnames):
+			filters = {
+				"parent": ("in", chunk),
+				"parenttype": src_dt,
+				src_field: ("is", "set"),
+			}
+			if rule.link_type == "Child Table Dynamic Link":
+				filters[dyn_field] = rule.target_doctype
+			rows = frappe.get_all(
+				child_dt,
+				filters=filters,
+				fields=["parent", src_field],
+				distinct=True,
+			)
+			out.extend((r["parent"], r[src_field]) for r in rows if r.get(src_field))
+		return out
 
 	return []
 
@@ -468,12 +476,15 @@ def _query_downstream_sources(rule, target_docnames: list[str]) -> list[tuple[st
 		meta = frappe.get_meta(src_dt)
 		if not meta.has_field(src_field):
 			return []
-		rows = frappe.get_all(
-			src_dt,
-			filters={src_field: ("in", target_docnames)},
-			fields=["name", src_field],
-		)
-		return [(r[src_field], r["name"]) for r in rows if r.get(src_field)]
+		out = []
+		for chunk in chunk_list(target_docnames):
+			rows = frappe.get_all(
+				src_dt,
+				filters={src_field: ("in", chunk)},
+				fields=["name", src_field],
+			)
+			out.extend((r[src_field], r["name"]) for r in rows if r.get(src_field))
+		return out
 
 	if rule.link_type in ("Child Table Link", "Child Table Dynamic Link"):
 		child_dt = _get_child_doctype(src_dt, rule.source_child_table)
@@ -482,23 +493,25 @@ def _query_downstream_sources(rule, target_docnames: list[str]) -> list[tuple[st
 		child_meta = frappe.get_meta(child_dt)
 		if not child_meta.has_field(src_field):
 			return []
-		filters = {
-			"parenttype": src_dt,
-			src_field: ("in", target_docnames),
-		}
-		if rule.link_type == "Child Table Dynamic Link":
-			dyn_field = rule.dynamic_doctype_field
-			if not dyn_field or not child_meta.has_field(dyn_field):
-				return []
-			filters[dyn_field] = rule.target_doctype
-
-		rows = frappe.get_all(
-			child_dt,
-			filters=filters,
-			fields=["parent", src_field],
-			distinct=True,
-		)
-		return [(r[src_field], r["parent"]) for r in rows if r.get(src_field)]
+		dyn_field = rule.dynamic_doctype_field
+		if rule.link_type == "Child Table Dynamic Link" and (not dyn_field or not child_meta.has_field(dyn_field)):
+			return []
+		out = []
+		for chunk in chunk_list(target_docnames):
+			filters = {
+				"parenttype": src_dt,
+				src_field: ("in", chunk),
+			}
+			if rule.link_type == "Child Table Dynamic Link":
+				filters[dyn_field] = rule.target_doctype
+			rows = frappe.get_all(
+				child_dt,
+				filters=filters,
+				fields=["parent", src_field],
+				distinct=True,
+			)
+			out.extend((r[src_field], r["parent"]) for r in rows if r.get(src_field))
+		return out
 
 	return []
 
@@ -553,11 +566,15 @@ def _fetch_doc_summaries(doctype: str, names: list[str], enabled_map: dict) -> d
 		if f in ("name", "owner", "creation", "modified", "modified_by", "docstatus") or meta.has_field(f)
 	]
 
-	rows = frappe.get_all(
-		doctype,
-		filters={"name": ("in", names)},
-		fields=fields,
-	)
+	rows = []
+	for chunk in chunk_list(names):
+		rows.extend(
+			frappe.get_all(
+				doctype,
+				filters={"name": ("in", chunk)},
+				fields=fields,
+			)
+		)
 
 	cfg = enabled_map.get(doctype)
 	stage_order = cfg.stage_order if cfg else 99

@@ -1,7 +1,31 @@
 # Copyright (c) 2026, Custom and contributors
 # For license information, please see license.txt
 
+import inspect
+
 import frappe
+import frappe.permissions
+
+_HAS_PERM_PARAMS = inspect.signature(frappe.permissions.has_permission).parameters
+_HAS_PRINT_LOGS = "print_logs" in _HAS_PERM_PARAMS
+_HAS_RAISE_EXCEPTION = "raise_exception" in _HAS_PERM_PARAMS
+
+
+def has_read_permission(doctype: str, name: str) -> bool:
+	"""Check document read permission compatibly across Frappe v15 and v16."""
+	kwargs = {"doc": name}
+	if _HAS_PRINT_LOGS:
+		kwargs["print_logs"] = False
+	elif _HAS_RAISE_EXCEPTION:
+		kwargs["raise_exception"] = False
+	return bool(frappe.permissions.has_permission(doctype, "read", **kwargs))
+
+
+def chunk_list(items, size: int = 500):
+	"""Yield fixed-size chunks to keep SQL IN clauses bounded on large historical datasets."""
+	seq = list(items)
+	for i in range(0, len(seq), size):
+		yield seq[i : i + size]
 
 EXCLUDED_DOCTYPES = frozenset(
 	{

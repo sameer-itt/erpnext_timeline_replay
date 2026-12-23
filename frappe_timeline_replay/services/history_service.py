@@ -11,9 +11,11 @@ from frappe.utils import cstr, get_datetime, strip_html
 
 from frappe_timeline_replay.services.config_service import (
 	EXCLUDED_DOCTYPES,
+	chunk_list,
 	get_enabled_doctypes_map,
 	get_event_mappings,
 	get_settings,
+	has_read_permission,
 )
 from frappe_timeline_replay.services.journey_service import make_node_id, parse_node_id
 
@@ -50,7 +52,11 @@ ROW_CONTEXT_FIELDS = (
 )
 
 
-def collect_journey_events(node_identifiers: list[str], filters: dict | None = None) -> dict:
+def collect_journey_events(
+	node_identifiers: list[str],
+	filters: dict | None = None,
+	preauthorized_nodes: dict[str, dict] | None = None,
+) -> dict:
 	"""Collect, permission-check, normalize, and sort historical events for authorized nodes."""
 	filters = frappe._dict(filters or {})
 	settings = get_settings()
@@ -60,19 +66,37 @@ def collect_journey_events(node_identifiers: list[str], filters: dict | None = N
 	enabled_map = get_enabled_doctypes_map()
 	event_mappings = get_event_mappings()
 
-	# Re-validate permissions server-side for every requested node
+	# Re-validate permissions server-side for every requested node unless pre-verified in the same request
 	authorized_by_dt = defaultdict(list)
-	for nid in node_identifiers or []:
-		if not nid or nid.startswith("RESTRICTED::"):
-			continue
-		dt, name = parse_node_id(nid)
-		if dt in EXCLUDED_DOCTYPES or dt not in enabled_map:
-			continue
-		if not frappe.db.exists(dt, name):
-			continue
-		if frappe.permissions.has_permission(dt, "read", doc=name, print_logs=False):
+	preloaded_doc_rows = defaultdict(dict)
+	if preauthorized_nodes is not None:
+		for nid in node_identifiers or []:
+			if not nid or nid.startswith("RESTRICTED::") or nid not in preauthorized_nodes:
+				continue
+			dt, name = parse_node_id(nid)
+			if dt in EXCLUDED_DOCTYPES or dt not in enabled_map:
+				continue
 			if name not in authorized_by_dt[dt]:
 				authorized_by_dt[dt].append(name)
+				preloaded_doc_rows[dt][name] = preauthorized_nodes[nid]
+	else:
+		candidates_by_dt = defaultdict(list)
+		for nid in node_identifiers or []:
+			if not nid or nid.startswith("RESTRICTED::"):
+				continue
+			dt, name = parse_node_id(nid)
+			if dt in EXCLUDED_DOCTYPES or dt not in enabled_map:
+				continue
+			if name not in candidates_by_dt[dt]:
+				candidates_by_dt[dt].append(name)
+
+		for dt, cand_names in candidates_by_dt.items():
+			existing = set()
+			for chunk in chunk_list(cand_names):
+				existing.update(frappe.get_all(dt, filters={"name": ("in", chunk)}, pluck="name"))
+			for name in cand_names:
+				if name in existing and has_read_permission(dt, name):
+					authorized_by_dt[dt].append(name)
 
 	if not authorized_by_dt:
 		return {
@@ -88,58 +112,73 @@ def collect_journey_events(node_identifiers: list[str], filters: dict | None = N
 			"truncated": False,
 		}
 
+	doc_pairs = [(dt, dn) for dt, names in authorized_by_dt.items() for dn in names]
+	authorized_pair_set = set(doc_pairs)
+
+	# Cross-DocType batched fetches: 4 queries total instead of 4 per DocType
+	audit_events_by_pair = _batch_fetch_audit_events_multi(doc_pairs)
+	versions_by_pair = _batch_fetch_versions_multi(doc_pairs)
+	comments_by_pair = (
+		_batch_fetch_comments_multi(doc_pairs)
+		if (settings.include_comments or settings.include_workflow_logs)
+		else {}
+	)
+	activities_by_pair = (
+		_batch_fetch_activity_logs_multi(doc_pairs) if settings.include_activity_log else {}
+	)
+
+	# Collect child tables referenced by row_changed diffs so we skip querying untouched child tables
+	needed_row_ctx_tables = _extract_row_changed_table_fields(audit_events_by_pair, versions_by_pair)
+
+	meta_by_dt = {dt: frappe.get_meta(dt) for dt in authorized_by_dt}
+	doc_rows_by_dt = {}
+	for dt, names in authorized_by_dt.items():
+		if preauthorized_nodes is not None:
+			doc_rows_by_dt[dt] = preloaded_doc_rows[dt]
+		else:
+			doc_rows_by_dt[dt] = _batch_fetch_doc_lifecycle_fields(dt, names, meta_by_dt[dt])
+
+	child_versions_by_pair, row_context_by_name = _batch_fetch_child_versions_and_context_multi(
+		authorized_by_dt, meta_by_dt, needed_row_ctx_tables
+	)
+
 	all_events = []
 	node_completeness = {}
 
 	for dt, names in authorized_by_dt.items():
-		meta = frappe.get_meta(dt)
+		meta = meta_by_dt[dt]
 		permitted_fields = set(meta.get_permitted_fieldnames(permission_type="read"))
 		child_permitted_cache = {}
-
-		doc_rows = _batch_fetch_doc_lifecycle_fields(dt, names, meta)
-		audit_events_by_doc = _batch_fetch_audit_events(dt, names)
-		versions_by_doc = _batch_fetch_versions(dt, names)
-		child_versions_by_doc, row_context_by_name = _batch_fetch_child_versions_and_context(dt, names, meta)
-		comments_by_doc = (
-			_batch_fetch_comments(dt, names)
-			if (settings.include_comments or settings.include_workflow_logs)
-			else {}
-		)
-		activities_by_doc = (
-			_batch_fetch_activity_logs(dt, names) if settings.include_activity_log else {}
-		)
+		doc_rows = doc_rows_by_dt[dt]
 
 		for dn in names:
 			doc_row = doc_rows.get(dn)
 			if not doc_row:
 				continue
 			nid = make_node_id(dt, dn)
-			doc_audit_events = audit_events_by_doc.get(dn, [])
-			doc_versions = versions_by_doc.get(dn, [])
-			doc_child_versions = child_versions_by_doc.get(dn, [])
-			doc_comments = comments_by_doc.get(dn, [])
-			doc_activities = activities_by_doc.get(dn, [])
+			pair = (dt, dn)
 
 			doc_events, completeness = _build_events_for_document(
 				doctype=dt,
 				name=dn,
 				meta=meta,
 				doc_row=doc_row,
-				audit_events=doc_audit_events,
-				versions=doc_versions,
-				child_versions=doc_child_versions,
+				audit_events=audit_events_by_pair.get(pair, []),
+				versions=versions_by_pair.get(pair, []),
+				child_versions=child_versions_by_pair.get(pair, []),
 				row_context_by_name=row_context_by_name,
-				comments=doc_comments,
-				activities=doc_activities,
+				comments=comments_by_pair.get(pair, []),
+				activities=activities_by_pair.get(pair, []),
 				permitted_fields=permitted_fields,
 				child_permitted_cache=child_permitted_cache,
 				event_mappings=event_mappings,
 				settings=settings,
+				authorized_pair_set=authorized_pair_set,
 			)
 			node_completeness[nid] = completeness
 			all_events.extend(doc_events)
 
-	_attach_trigger_affected_summaries(all_events)
+	_attach_trigger_affected_summaries(all_events, preauthorized_pairs=authorized_pair_set)
 
 	# Sort chronologically with deterministic causal tie-breaking
 	all_events.sort(key=_event_sort_key)
@@ -202,18 +241,9 @@ def get_event_detail(doctype: str, name: str, event_id: str) -> dict:
 	meta = frappe.get_meta(doctype)
 	permitted_fields = set(meta.get_permitted_fieldnames(permission_type="read"))
 
-	# Compute honest state-at-this-time analysis
-	state_analysis = _compute_honest_state_analysis(
-		doc=doc,
-		meta=meta,
-		permitted_fields=permitted_fields,
-		events=events,
-		selected_event=selected,
-		completeness=completeness,
-	)
-
 	technical_detail = None
 	affected_linked_documents = []
+	preloaded_audit_snapshot = None
 	triggered_by = (selected.get("metadata") or {}).get("triggered_by")
 	src_rec = selected.get("source_record") or {}
 	if src_rec.get("doctype") == "Version":
@@ -246,7 +276,10 @@ def get_event_detail(doctype: str, name: str, event_id: str) -> dict:
 			except Exception:
 				pass
 			try:
-				raw_row["snapshot_data"] = json.loads(raw_row.get("snapshot_data") or "{}")
+				parsed_snap = json.loads(raw_row.get("snapshot_data") or "{}")
+				raw_row["snapshot_data"] = parsed_snap
+				if raw_row.get("snapshot_data") is not None and parsed_snap:
+					preloaded_audit_snapshot = parsed_snap
 			except Exception:
 				pass
 			technical_detail = raw_row
@@ -256,6 +289,17 @@ def get_event_detail(doctype: str, name: str, event_id: str) -> dict:
 			trig_doctype=doctype,
 			trig_docname=name,
 		)
+
+	# Compute honest state-at-this-time analysis (reusing preloaded snapshot to avoid a duplicate DB read)
+	state_analysis = _compute_honest_state_analysis(
+		doc=doc,
+		meta=meta,
+		permitted_fields=permitted_fields,
+		events=events,
+		selected_event=selected,
+		completeness=completeness,
+		preloaded_audit_snapshot=preloaded_audit_snapshot,
+	)
 
 	return {
 		"event": selected,
@@ -276,7 +320,7 @@ def _can_read_linked_doc(doctype: str, name: str, cache: dict | None = None) -> 
 	allowed = False
 	try:
 		if frappe.db.exists(doctype, name):
-			allowed = bool(frappe.permissions.has_permission(doctype, "read", doc=name, print_logs=False))
+			allowed = has_read_permission(doctype, name)
 	except Exception:
 		allowed = False
 	if cache is not None:
@@ -284,7 +328,7 @@ def _can_read_linked_doc(doctype: str, name: str, cache: dict | None = None) -> 
 	return allowed
 
 
-def _attach_trigger_affected_summaries(events: list[dict]):
+def _attach_trigger_affected_summaries(events: list[dict], preauthorized_pairs: set | None = None):
 	"""Annotate triggering audit events with permission-checked summary of affected linked documents."""
 	audit_names = [
 		(e.get("source_record") or {}).get("name")
@@ -295,16 +339,20 @@ def _attach_trigger_affected_summaries(events: list[dict]):
 	if not audit_names or not frappe.db.table_exists("Timeline Audit Event"):
 		return
 
-	linked_rows = frappe.get_all(
-		"Timeline Audit Event",
-		filters={"trigger_event": ("in", audit_names)},
-		fields=["name", "ref_doctype", "docname", "event_type", "event_timestamp", "trigger_event"],
-		order_by="event_timestamp asc, sequence_no asc, creation asc",
-	)
+	linked_rows = []
+	for chunk in chunk_list(audit_names):
+		linked_rows.extend(
+			frappe.get_all(
+				"Timeline Audit Event",
+				filters={"trigger_event": ("in", chunk)},
+				fields=["name", "ref_doctype", "docname", "event_type", "event_timestamp", "trigger_event"],
+				order_by="event_timestamp asc, sequence_no asc, creation asc",
+			)
+		)
 	if not linked_rows:
 		return
 
-	perm_cache = {}
+	perm_cache = {pair: True for pair in (preauthorized_pairs or ())}
 	by_trigger = defaultdict(list)
 	for row in linked_rows:
 		if not _can_read_linked_doc(row["ref_doctype"], row["docname"], perm_cache):
@@ -407,158 +455,238 @@ def _get_affected_linked_documents(trigger_event_name: str, trig_doctype: str, t
 	return out
 
 
+def _query_by_doc_pairs(
+	table_name: str,
+	dt_col: str,
+	name_col: str,
+	fields_sql: str,
+	pairs: list[tuple[str, str]],
+	order_by_sql: str,
+) -> list[dict]:
+	"""Run a chunked, ANSI-SQL tuple-IN query across mixed (doctype, name) pairs."""
+	if not pairs:
+		return []
+	results = []
+	for chunk in chunk_list(pairs, 500):
+		placeholders = ", ".join(["(%s, %s)"] * len(chunk))
+		params = [val for pair in chunk for val in pair]
+		sql = f"""
+			SELECT {fields_sql}
+			FROM `{table_name}`
+			WHERE ({dt_col}, {name_col}) IN ({placeholders})
+			ORDER BY {order_by_sql}
+		"""
+		results.extend(frappe.db.sql(sql, params, as_dict=True))
+	return results
+
+
 def _batch_fetch_doc_lifecycle_fields(doctype: str, names: list[str], meta) -> dict[str, dict]:
 	fields = ["name", "owner", "creation", "modified", "modified_by", "docstatus"]
 	if meta.has_field("amended_from"):
 		fields.append("amended_from")
 	if meta.has_field("status"):
 		fields.append("status")
-	rows = frappe.get_all(doctype, filters={"name": ("in", names)}, fields=fields)
-	return {r["name"]: r for r in rows}
+	out = {}
+	for chunk in chunk_list(names):
+		rows = frappe.get_all(doctype, filters={"name": ("in", chunk)}, fields=fields)
+		for r in rows:
+			out[r["name"]] = r
+	return out
 
 
-def _batch_fetch_audit_events(doctype: str, names: list[str]) -> dict[str, list]:
+def _batch_fetch_audit_events_multi(doc_pairs: list[tuple[str, str]]) -> dict[tuple[str, str], list]:
+	"""Fetch audit events for all journey docs without transferring giant snapshot_data JSON blobs."""
 	grouped = defaultdict(list)
-	if not names or not frappe.db.table_exists("Timeline Audit Event"):
+	if not doc_pairs or not frappe.db.table_exists("Timeline Audit Event"):
 		return grouped
-	rows = frappe.get_all(
-		"Timeline Audit Event",
-		filters={"ref_doctype": doctype, "docname": ("in", names)},
-		fields=[
-			"name",
-			"ref_doctype",
-			"docname",
-			"event_type",
-			"sequence_no",
-			"event_timestamp",
-			"actor",
-			"trigger_doctype",
-			"trigger_docname",
-			"trigger_event",
-			"changes_data",
-			"snapshot_data",
-		],
-		order_by="sequence_no asc, event_timestamp asc, creation asc",
+	rows = _query_by_doc_pairs(
+		table_name="tabTimeline Audit Event",
+		dt_col="ref_doctype",
+		name_col="docname",
+		fields_sql=(
+			"`name`, `ref_doctype`, `docname`, `event_type`, `sequence_no`, "
+			"`event_timestamp`, `actor`, `trigger_doctype`, `trigger_docname`, "
+			"`trigger_event`, `changes_data`, "
+			"CASE WHEN `snapshot_data` IS NOT NULL AND `snapshot_data` != '' THEN 1 ELSE 0 END AS `has_snapshot`"
+		),
+		pairs=doc_pairs,
+		order_by_sql="`sequence_no` asc, `event_timestamp` asc, `creation` asc",
 	)
 	for r in rows:
-		grouped[r["docname"]].append(r)
+		grouped[(r["ref_doctype"], r["docname"])].append(r)
 	return grouped
 
 
-def _batch_fetch_versions(doctype: str, names: list[str]) -> dict[str, list]:
-	rows = frappe.get_all(
-		"Version",
-		filters={"ref_doctype": doctype, "docname": ("in", names)},
-		fields=["name", "ref_doctype", "docname", "owner", "creation", "data"],
-		order_by="creation asc, name asc",
-	)
+def _batch_fetch_versions_multi(doc_pairs: list[tuple[str, str]]) -> dict[tuple[str, str], list]:
 	grouped = defaultdict(list)
+	if not doc_pairs:
+		return grouped
+	rows = _query_by_doc_pairs(
+		table_name="tabVersion",
+		dt_col="ref_doctype",
+		name_col="docname",
+		fields_sql="`name`, `ref_doctype`, `docname`, `owner`, `creation`, `data`",
+		pairs=doc_pairs,
+		order_by_sql="`creation` asc, `name` asc",
+	)
 	for r in rows:
-		grouped[r["docname"]].append(r)
+		grouped[(r["ref_doctype"], r["docname"])].append(r)
 	return grouped
 
 
-def _batch_fetch_child_versions_and_context(
-	parent_doctype: str, parent_names: list[str], meta
-) -> tuple[dict[str, list], dict[str, dict]]:
-	"""Batch-fetch child row context and standalone child-row Version records."""
-	child_versions_by_parent = defaultdict(list)
+def _extract_row_changed_table_fields(
+	audit_events_by_pair: dict, versions_by_pair: dict
+) -> dict[str, set[str]]:
+	"""Pre-scan parent diff payloads to discover child tables that actually need row context."""
+	needed = defaultdict(set)
+	for (dt, _dn), rows in versions_by_pair.items():
+		for ver in rows:
+			raw = ver.get("data")
+			if not raw or "row_changed" not in raw:
+				continue
+			try:
+				payload = json.loads(raw)
+			except Exception:
+				continue
+			for item in payload.get("row_changed") or []:
+				if isinstance(item, (list, tuple)) and item:
+					needed[dt].add(item[0])
+
+	for (dt, _dn), rows in audit_events_by_pair.items():
+		for tae in rows:
+			raw = tae.get("changes_data")
+			if not raw or "row_changed" not in raw:
+				continue
+			try:
+				payload = json.loads(raw)
+			except Exception:
+				continue
+			for item in payload.get("row_changed") or []:
+				if isinstance(item, (list, tuple)) and item:
+					needed[dt].add(item[0])
+	return needed
+
+
+def _batch_fetch_child_versions_and_context_multi(
+	authorized_by_dt: dict[str, list[str]],
+	meta_by_dt: dict,
+	needed_row_ctx_tables: dict[str, set[str]],
+) -> tuple[dict[tuple[str, str], list], dict[str, dict]]:
+	"""Fetch only child tables with track_changes or referenced row_changed diffs, batching child Versions into one query."""
+	child_versions_by_pair = defaultdict(list)
 	row_context_by_name = {}
-	if not parent_names:
-		return child_versions_by_parent, row_context_by_name
+	child_ver_lookup = {}  # (child_dt, child_name) -> (parent_dt, parent_name, table_field, table_label)
 
-	for table_df in meta.get_table_fields():
-		child_dt = table_df.options
-		if not child_dt:
+	for parent_doctype, parent_names in authorized_by_dt.items():
+		if not parent_names:
 			continue
-		child_meta = frappe.get_meta(child_dt)
-		context_fields = [f for f in ROW_CONTEXT_FIELDS if child_meta.has_field(f)]
-		fetch_fields = ["name", "parent", "idx", *context_fields]
-		child_rows = frappe.get_all(
-			child_dt,
-			filters={"parent": ("in", parent_names), "parenttype": parent_doctype},
-			fields=fetch_fields,
-		)
-		if not child_rows:
-			continue
+		meta = meta_by_dt[parent_doctype]
+		needed_tables = needed_row_ctx_tables.get(parent_doctype, set())
 
-		parent_by_child_name = {}
-		for cr in child_rows:
-			parent_by_child_name[cr["name"]] = cr["parent"]
-			parts = [f"{k}: {cr[k]}" for k in context_fields if cr.get(k) not in (None, "")]
-			row_context_by_name[cr["name"]] = {
-				"idx": cr.get("idx"),
-				"context": ", ".join(parts[:4]),
-				"table_field": table_df.fieldname,
-				"table_label": _(table_df.label) if table_df.label else table_df.fieldname,
-				"child_doctype": child_dt,
-			}
+		for table_df in meta.get_table_fields():
+			child_dt = table_df.options
+			if not child_dt:
+				continue
+			child_meta = frappe.get_meta(child_dt)
+			has_track = bool(int(child_meta.track_changes or 0))
+			needs_ctx = table_df.fieldname in needed_tables
+			if not has_track and not needs_ctx:
+				continue
 
-		if int(child_meta.track_changes or 0):
-			child_names = list(parent_by_child_name.keys())
-			ver_rows = frappe.get_all(
-				"Version",
-				filters={"ref_doctype": child_dt, "docname": ("in", child_names)},
-				fields=["name", "ref_doctype", "docname", "owner", "creation", "data"],
-				order_by="creation asc, name asc",
-			)
-			for vr in ver_rows:
-				parent_name = parent_by_child_name.get(vr["docname"])
-				if parent_name:
-					child_versions_by_parent[parent_name].append(
-						{
-							**vr,
-							"_table_field": table_df.fieldname,
-							"_table_label": _(table_df.label) if table_df.label else table_df.fieldname,
-						}
+			context_fields = [f for f in ROW_CONTEXT_FIELDS if child_meta.has_field(f)]
+			fetch_fields = ["name", "parent", "idx", *context_fields]
+			child_rows = []
+			for chunk in chunk_list(parent_names):
+				child_rows.extend(
+					frappe.get_all(
+						child_dt,
+						filters={"parent": ("in", chunk), "parenttype": parent_doctype},
+						fields=fetch_fields,
+					)
+				)
+			if not child_rows:
+				continue
+
+			table_label = _(table_df.label) if table_df.label else table_df.fieldname
+			for cr in child_rows:
+				parts = [f"{k}: {cr[k]}" for k in context_fields if cr.get(k) not in (None, "")]
+				row_context_by_name[cr["name"]] = {
+					"idx": cr.get("idx"),
+					"context": ", ".join(parts[:4]),
+					"table_field": table_df.fieldname,
+					"table_label": table_label,
+					"child_doctype": child_dt,
+				}
+				if has_track:
+					child_ver_lookup[(child_dt, cr["name"])] = (
+						parent_doctype,
+						cr["parent"],
+						table_df.fieldname,
+						table_label,
 					)
 
-	return child_versions_by_parent, row_context_by_name
+	if child_ver_lookup:
+		child_pairs = list(child_ver_lookup.keys())
+		ver_rows = _query_by_doc_pairs(
+			table_name="tabVersion",
+			dt_col="ref_doctype",
+			name_col="docname",
+			fields_sql="`name`, `ref_doctype`, `docname`, `owner`, `creation`, `data`",
+			pairs=child_pairs,
+			order_by_sql="`creation` asc, `name` asc",
+		)
+		for vr in ver_rows:
+			info = child_ver_lookup.get((vr["ref_doctype"], vr["docname"]))
+			if info:
+				parent_dt, parent_name, table_field, table_label = info
+				child_versions_by_pair[(parent_dt, parent_name)].append(
+					{
+						**vr,
+						"_table_field": table_field,
+						"_table_label": table_label,
+					}
+				)
+
+	return child_versions_by_pair, row_context_by_name
 
 
-def _batch_fetch_comments(doctype: str, names: list[str]) -> dict[str, list]:
-	rows = frappe.get_all(
-		"Comment",
-		filters={"reference_doctype": doctype, "reference_name": ("in", names)},
-		fields=[
-			"name",
-			"reference_doctype",
-			"reference_name",
-			"owner",
-			"creation",
-			"comment_type",
-			"comment_by",
-			"subject",
-			"content",
-		],
-		order_by="creation asc, name asc",
-	)
+def _batch_fetch_comments_multi(doc_pairs: list[tuple[str, str]]) -> dict[tuple[str, str], list]:
 	grouped = defaultdict(list)
+	if not doc_pairs:
+		return grouped
+	rows = _query_by_doc_pairs(
+		table_name="tabComment",
+		dt_col="reference_doctype",
+		name_col="reference_name",
+		fields_sql=(
+			"`name`, `reference_doctype`, `reference_name`, `owner`, `creation`, "
+			"`comment_type`, `comment_by`, `subject`, `content`"
+		),
+		pairs=doc_pairs,
+		order_by_sql="`creation` asc, `name` asc",
+	)
 	for r in rows:
-		grouped[r["reference_name"]].append(r)
+		grouped[(r["reference_doctype"], r["reference_name"])].append(r)
 	return grouped
 
 
-def _batch_fetch_activity_logs(doctype: str, names: list[str]) -> dict[str, list]:
-	rows = frappe.get_all(
-		"Activity Log",
-		filters={"reference_doctype": doctype, "reference_name": ("in", names)},
-		fields=[
-			"name",
-			"reference_doctype",
-			"reference_name",
-			"owner",
-			"user",
-			"creation",
-			"subject",
-			"operation",
-			"status",
-		],
-		order_by="creation asc, name asc",
-	)
+def _batch_fetch_activity_logs_multi(doc_pairs: list[tuple[str, str]]) -> dict[tuple[str, str], list]:
 	grouped = defaultdict(list)
+	if not doc_pairs:
+		return grouped
+	rows = _query_by_doc_pairs(
+		table_name="tabActivity Log",
+		dt_col="reference_doctype",
+		name_col="reference_name",
+		fields_sql=(
+			"`name`, `reference_doctype`, `reference_name`, `owner`, `user`, "
+			"`creation`, `subject`, `operation`, `status`"
+		),
+		pairs=doc_pairs,
+		order_by_sql="`creation` asc, `name` asc",
+	)
 	for r in rows:
-		grouped[r["reference_name"]].append(r)
+		grouped[(r["reference_doctype"], r["reference_name"])].append(r)
 	return grouped
 
 
@@ -577,6 +705,7 @@ def _build_events_for_document(
 	child_permitted_cache: dict,
 	event_mappings: dict,
 	settings,
+	authorized_pair_set: set | None = None,
 ) -> tuple[list[dict], dict]:
 	nid = make_node_id(doctype, name)
 	events = []
@@ -685,7 +814,7 @@ def _build_events_for_document(
 			)
 
 	# 3. Emit Timeline Audit Events (actual submission + sequential post-submit updates + cancel)
-	trigger_perm_cache = {}
+	trigger_perm_cache = {pair: True for pair in (authorized_pair_set or ())}
 	for tae in audit_events:
 		tae_ts = str(tae["event_timestamp"]) if tae.get("event_timestamp") else None
 		tae_actor = tae.get("actor") or None
@@ -741,7 +870,7 @@ def _build_events_for_document(
 			)
 
 		ev_meta = {
-			"has_snapshot": bool(tae.get("snapshot_data")),
+			"has_snapshot": bool(tae.get("has_snapshot") if "has_snapshot" in tae else tae.get("snapshot_data")),
 			"sequence_no": tae.get("sequence_no"),
 		}
 		if triggered_by:
@@ -1725,6 +1854,7 @@ def _compute_honest_state_analysis(
 	events: list[dict],
 	selected_event: dict,
 	completeness: dict,
+	preloaded_audit_snapshot: dict | None = None,
 ) -> dict:
 	"""Provide honest field-state info at the cursor without inventing missing snapshots."""
 	can_derive = bool(completeness.get("can_derive_field_state"))
@@ -1732,8 +1862,8 @@ def _compute_honest_state_analysis(
 	later_events = events[selected_idx + 1 :] if selected_idx >= 0 else []
 
 	src_rec = selected_event.get("source_record") or {}
-	audit_snapshot = None
-	if src_rec.get("doctype") == "Timeline Audit Event" and src_rec.get("name"):
+	audit_snapshot = preloaded_audit_snapshot
+	if audit_snapshot is None and src_rec.get("doctype") == "Timeline Audit Event" and src_rec.get("name"):
 		raw_snap = frappe.db.get_value("Timeline Audit Event", src_rec["name"], "snapshot_data")
 		if raw_snap:
 			try:
