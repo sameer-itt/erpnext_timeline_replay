@@ -174,6 +174,207 @@ DEFAULT_RELATIONSHIP_RULES = [
 		"direction": "Both",
 		"display_priority": 65,
 	},
+	# --- P2P Extensions (Landed Cost Voucher & Stock Entry) ---
+	{
+		"rule_name": "P2P: Landed Cost Voucher for Purchase Receipt",
+		"workflow_family": "P2P",
+		"source_doctype": "Landed Cost Voucher",
+		"target_doctype": "Purchase Receipt",
+		"relationship_label": "Landed Cost On PR",
+		"link_type": "Child Table Dynamic Link",
+		"source_child_table": "purchase_receipts",
+		"source_field": "receipt_document",
+		"dynamic_doctype_field": "receipt_document_type",
+		"direction": "Both",
+		"display_priority": 52,
+	},
+	{
+		"rule_name": "P2P: Landed Cost Voucher for Purchase Invoice",
+		"workflow_family": "P2P",
+		"source_doctype": "Landed Cost Voucher",
+		"target_doctype": "Purchase Invoice",
+		"relationship_label": "Landed Cost On PI",
+		"link_type": "Child Table Dynamic Link",
+		"source_child_table": "purchase_receipts",
+		"source_field": "receipt_document",
+		"dynamic_doctype_field": "receipt_document_type",
+		"direction": "Both",
+		"display_priority": 53,
+	},
+	{
+		"rule_name": "P2P: Landed Cost Voucher for Stock Entry",
+		"workflow_family": "P2P",
+		"source_doctype": "Landed Cost Voucher",
+		"target_doctype": "Stock Entry",
+		"relationship_label": "Landed Cost On SE",
+		"link_type": "Child Table Dynamic Link",
+		"source_child_table": "purchase_receipts",
+		"source_field": "receipt_document",
+		"dynamic_doctype_field": "receipt_document_type",
+		"direction": "Both",
+		"display_priority": 54,
+	},
+	{
+		"rule_name": "P2P: Stock Entry from Purchase Receipt (Header)",
+		"workflow_family": "P2P",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Purchase Receipt",
+		"relationship_label": "Moved From PR",
+		"link_type": "Header Link",
+		"source_field": "purchase_receipt_no",
+		"direction": "Both",
+		"display_priority": 51,
+	},
+	{
+		"rule_name": "P2P: Stock Entry from Purchase Receipt (Items)",
+		"workflow_family": "P2P",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Purchase Receipt",
+		"relationship_label": "Moved From PR",
+		"link_type": "Child Table Link",
+		"source_child_table": "items",
+		"source_field": "reference_purchase_receipt",
+		"direction": "Both",
+		"display_priority": 51,
+	},
+	{
+		"rule_name": "P2P: Stock Entry from Purchase Order",
+		"workflow_family": "P2P",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Purchase Order",
+		"relationship_label": "Moved From PO",
+		"link_type": "Header Link",
+		"source_field": "purchase_order",
+		"direction": "Both",
+		"display_priority": 48,
+	},
+	{
+		"rule_name": "P2P: Stock Entry from Material Request",
+		"workflow_family": "P2P",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Material Request",
+		"relationship_label": "Issued From MR",
+		"link_type": "Child Table Link",
+		"source_child_table": "items",
+		"source_field": "material_request",
+		"target_field": "material_request_item",
+		"direction": "Both",
+		"display_priority": 49,
+	},
+	# --- Manufacturing & Cross-Flow Bridges (Shared so SO/MR/PP/WO/JC/SE traverse seamlessly) ---
+	{
+		"rule_name": "MFG: Production Plan from Sales Order",
+		"workflow_family": "Shared",
+		"source_doctype": "Production Plan",
+		"target_doctype": "Sales Order",
+		"relationship_label": "Planned For SO",
+		"link_type": "Child Table Link",
+		"source_child_table": "sales_orders",
+		"source_field": "sales_order",
+		"direction": "Both",
+		"display_priority": 42,
+	},
+	{
+		"rule_name": "MFG: Material Request from Production Plan",
+		"workflow_family": "Shared",
+		"source_doctype": "Material Request",
+		"target_doctype": "Production Plan",
+		"relationship_label": "Requested By PP",
+		"link_type": "Child Table Link",
+		"source_child_table": "items",
+		"source_field": "production_plan",
+		"direction": "Both",
+		"display_priority": 43,
+	},
+	{
+		"rule_name": "MFG: Material Request from Sales Order",
+		"workflow_family": "Shared",
+		"source_doctype": "Material Request",
+		"target_doctype": "Sales Order",
+		"relationship_label": "Requested For SO",
+		"link_type": "Child Table Link",
+		"source_child_table": "items",
+		"source_field": "sales_order",
+		"direction": "Both",
+		"display_priority": 44,
+	},
+	{
+		"rule_name": "MFG: Work Order from Production Plan",
+		"workflow_family": "Shared",
+		"source_doctype": "Work Order",
+		"target_doctype": "Production Plan",
+		"relationship_label": "Planned In PP",
+		"link_type": "Header Link",
+		"source_field": "production_plan",
+		"direction": "Both",
+		"display_priority": 45,
+	},
+	{
+		"rule_name": "MFG: Work Order from Sales Order",
+		"workflow_family": "Shared",
+		"source_doctype": "Work Order",
+		"target_doctype": "Sales Order",
+		"relationship_label": "Made For SO",
+		"link_type": "Header Link",
+		"source_field": "sales_order",
+		"direction": "Both",
+		"display_priority": 46,
+	},
+	{
+		"rule_name": "MFG: Work Order from Material Request",
+		"workflow_family": "Shared",
+		"source_doctype": "Work Order",
+		"target_doctype": "Material Request",
+		"relationship_label": "Made From MR",
+		"link_type": "Header Link",
+		"source_field": "material_request",
+		"direction": "Both",
+		"display_priority": 47,
+	},
+	{
+		"rule_name": "MFG: Job Card from Work Order",
+		"workflow_family": "Shared",
+		"source_doctype": "Job Card",
+		"target_doctype": "Work Order",
+		"relationship_label": "Operation For WO",
+		"link_type": "Header Link",
+		"source_field": "work_order",
+		"direction": "Both",
+		"display_priority": 48,
+	},
+	{
+		"rule_name": "MFG: Stock Entry from Work Order",
+		"workflow_family": "Shared",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Work Order",
+		"relationship_label": "Moved For WO",
+		"link_type": "Header Link",
+		"source_field": "work_order",
+		"direction": "Both",
+		"display_priority": 49,
+	},
+	{
+		"rule_name": "MFG: Stock Entry from Job Card",
+		"workflow_family": "Shared",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Job Card",
+		"relationship_label": "Moved For JC",
+		"link_type": "Header Link",
+		"source_field": "job_card",
+		"direction": "Both",
+		"display_priority": 50,
+	},
+	{
+		"rule_name": "MFG: Stock Entry from Stock Entry (Outgoing)",
+		"workflow_family": "Shared",
+		"source_doctype": "Stock Entry",
+		"target_doctype": "Stock Entry",
+		"relationship_label": "Transfer From SE",
+		"link_type": "Header Link",
+		"source_field": "outgoing_stock_entry",
+		"direction": "Both",
+		"display_priority": 56,
+	},
 	# --- Order-to-Cash (O2C) ---
 	{
 		"rule_name": "O2C: Sales Order from Quotation",
@@ -331,10 +532,15 @@ DEFAULT_RELATIONSHIP_RULES = [
 			("P2P", "Purchase Order"),
 			("P2P", "Purchase Receipt"),
 			("P2P", "Purchase Invoice"),
+			("P2P", "Landed Cost Voucher"),
 			("O2C", "Quotation"),
 			("O2C", "Sales Order"),
 			("O2C", "Delivery Note"),
 			("O2C", "Sales Invoice"),
+			("Manufacturing", "Production Plan"),
+			("Manufacturing", "Work Order"),
+			("Manufacturing", "Job Card"),
+			("Shared", "Stock Entry"),
 			("Shared", "Payment Entry"),
 		]
 	],
@@ -384,6 +590,7 @@ def _seed_settings():
 	if not frappe.db.table_exists("Timeline Supported DocType"):
 		return
 	settings = frappe.get_doc("Timeline Replay Settings")
+	changed = False
 	if not settings.enabled_doctypes:
 		settings.enabled = 1
 		settings.max_traversal_depth = 8
@@ -393,9 +600,13 @@ def _seed_settings():
 		settings.include_comments = 1
 		settings.include_activity_log = 1
 		settings.include_workflow_logs = 1
-		for row in DEFAULT_SUPPORTED_DOCTYPES:
-			if frappe.db.exists("DocType", row["doctype_name"]):
-				settings.append("enabled_doctypes", row)
+		changed = True
+	existing_dts = {row.doctype_name for row in (settings.enabled_doctypes or [])}
+	for row in DEFAULT_SUPPORTED_DOCTYPES:
+		if row["doctype_name"] not in existing_dts and frappe.db.exists("DocType", row["doctype_name"]):
+			settings.append("enabled_doctypes", row)
+			changed = True
+	if changed:
 		settings.save(ignore_permissions=True)
 
 

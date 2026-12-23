@@ -12,22 +12,29 @@ EXCLUDED_DOCTYPES = frozenset(
 		"Project",
 		"Timesheet",
 		"Subscription",
-		"Work Order",
-		"Production Plan",
 	}
 )
 
 DEFAULT_SUPPORTED_DOCTYPES = [
+	# --- Procure-to-Pay (P2P) ---
 	{"doctype_name": "Material Request", "workflow_family": "P2P", "stage_order": 10, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Request for Quotation", "workflow_family": "P2P", "stage_order": 20, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Supplier Quotation", "workflow_family": "P2P", "stage_order": 30, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Purchase Order", "workflow_family": "P2P", "stage_order": 40, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Purchase Receipt", "workflow_family": "P2P", "stage_order": 50, "enabled": 1, "allow_replay_action": 1},
+	{"doctype_name": "Stock Entry", "workflow_family": "Both", "stage_order": 55, "enabled": 1, "allow_replay_action": 1},
+	{"doctype_name": "Landed Cost Voucher", "workflow_family": "P2P", "stage_order": 58, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Purchase Invoice", "workflow_family": "P2P", "stage_order": 60, "enabled": 1, "allow_replay_action": 1},
+	# --- Order-to-Cash (O2C) ---
 	{"doctype_name": "Quotation", "workflow_family": "O2C", "stage_order": 10, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Sales Order", "workflow_family": "O2C", "stage_order": 20, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Delivery Note", "workflow_family": "O2C", "stage_order": 30, "enabled": 1, "allow_replay_action": 1},
 	{"doctype_name": "Sales Invoice", "workflow_family": "O2C", "stage_order": 40, "enabled": 1, "allow_replay_action": 1},
+	# --- Manufacturing ---
+	{"doctype_name": "Production Plan", "workflow_family": "Manufacturing", "stage_order": 25, "enabled": 1, "allow_replay_action": 1},
+	{"doctype_name": "Work Order", "workflow_family": "Manufacturing", "stage_order": 35, "enabled": 1, "allow_replay_action": 1},
+	{"doctype_name": "Job Card", "workflow_family": "Manufacturing", "stage_order": 45, "enabled": 1, "allow_replay_action": 1},
+	# --- Shared Settlement ---
 	{"doctype_name": "Payment Entry", "workflow_family": "Both", "stage_order": 70, "enabled": 1, "allow_replay_action": 1},
 ]
 

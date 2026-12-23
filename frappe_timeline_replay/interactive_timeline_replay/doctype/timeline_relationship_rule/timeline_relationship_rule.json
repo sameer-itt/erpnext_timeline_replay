@@ -40,7 +40,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Workflow Family",
-   "options": "P2P\nO2C\nShared",
+   "options": "P2P\nO2C\nManufacturing\nShared",
    "reqd": 1
   },
   {

@@ -102,7 +102,7 @@ class InteractiveTimelineReplay {
 						<div class="itr-selector-field" style="max-width: 190px;">
 							<label class="control-label" style="font-size: 12px;">${__("Traversal Scope")}</label>
 							<select class="form-control input-sm" id="itr-scope-select">
-								<option value="all">${__("All Connected (P2P / O2C)")}</option>
+								<option value="all">${__("All Connected (P2P / O2C / Mfg)")}</option>
 								<option value="upstream">${__("Upstream Only")}</option>
 								<option value="downstream">${__("Downstream Only")}</option>
 							</select>
@@ -152,6 +152,13 @@ class InteractiveTimelineReplay {
 
 		this.$main.find("#itr-scope-select").on("change", () => {
 			this.state.scope = this.$main.find("#itr-scope-select").val() || "all";
+			this.state.selected_node_id = null;
+			this.state.selected_event_id = null;
+			this.state.cursor_index = -1;
+			this.state.col_window_start = null;
+			this.state.col_window_end = null;
+			this.state.graph_auto_fit = true;
+			this._node_event_stats = {};
 			if (this.state.doctype && this.state.name) {
 				this.load_journey(this.state.doctype, this.state.name);
 			}
@@ -647,7 +654,7 @@ class InteractiveTimelineReplay {
 			};
 		}
 
-		if (sLower.includes("partial") || sLower.includes("partly")) {
+		if (sLower.includes("partial") || sLower.includes("partly") || sLower === "in process" || sLower === "work in progress" || sLower === "material transferred") {
 			return {
 				label: status,
 				cls: "itr-badge-info",
@@ -661,7 +668,10 @@ class InteractiveTimelineReplay {
 			sLower.startsWith("to ") ||
 			sLower === "unpaid" ||
 			sLower === "pending" ||
-			sLower === "open"
+			sLower === "open" ||
+			sLower === "not started" ||
+			sLower === "on hold" ||
+			sLower === "material requested"
 		) {
 			return {
 				label: status,
@@ -854,9 +864,14 @@ class InteractiveTimelineReplay {
 			"Purchase Order": __("Purchase Order"),
 			"Sales Order": __("Sales Order"),
 			"Purchase Receipt": __("Receipt"),
+			"Stock Entry": __("Stock Entry"),
+			"Landed Cost Voucher": __("Landed Cost"),
 			"Delivery Note": __("Delivery"),
 			"Purchase Invoice": __("Purchase Invoice"),
 			"Sales Invoice": __("Sales Invoice"),
+			"Production Plan": __("Prod. Plan"),
+			"Work Order": __("Work Order"),
+			"Job Card": __("Job Card"),
 			"Payment Entry": __("Payment"),
 		};
 		const unique = [];
@@ -905,8 +920,8 @@ class InteractiveTimelineReplay {
 		if (node.docstatus === 0) return "#df9311";
 		const sLower = String(node.status || "").toLowerCase();
 		if (sLower.includes("overdue") || sLower === "rejected" || sLower === "stopped") return "#e03434";
-		if (sLower.includes("partial") || sLower.includes("partly")) return "#0d8ef8";
-		if (sLower.startsWith("to ") || sLower === "unpaid" || sLower === "pending" || sLower === "open") return "#e86c13";
+		if (sLower.includes("partial") || sLower.includes("partly") || sLower === "in process" || sLower === "work in progress" || sLower === "material transferred") return "#0d8ef8";
+		if (sLower.startsWith("to ") || sLower === "unpaid" || sLower === "pending" || sLower === "open" || sLower === "not started" || sLower === "on hold" || sLower === "material requested") return "#e86c13";
 		return "#268c5c";
 	}
 
@@ -1505,7 +1520,9 @@ class InteractiveTimelineReplay {
 				const statusTheme = this._get_status_theme(n);
 				const statusText = this._truncate(statusTheme.label, isCompact ? 16 : 20);
 				const pillW = Math.min(pos.w - 110, Math.max(48, Math.round(statusText.length * 5.8) + 16));
-				const amountText = n.is_restricted ? "" : this._format_amount(n.amount, n.currency);
+				const amountText = n.is_restricted
+					? ""
+					: this._format_amount(n.amount, n.currency) || n.metric_label || "";
 
 				const st = statsMap[n.node_id] || { total: 0, comments: 0 };
 				const evPillText = st.total ? `${st.total} ${st.total === 1 ? __("event") : __("events")}` : "";

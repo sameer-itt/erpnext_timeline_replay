@@ -26,7 +26,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Workflow Family",
-   "options": "P2P\nO2C\nBoth",
+   "options": "P2P\nO2C\nManufacturing\nBoth",
    "reqd": 1
   },
   {

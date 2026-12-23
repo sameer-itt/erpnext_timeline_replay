@@ -81,7 +81,7 @@ def build_journey(doctype: str, name: str, options: dict | None = None) -> dict:
 	)
 
 	workflow_family = _resolve_workflow_family(doctype, name, enabled_map)
-	rules = get_relationship_rules(workflow_family=workflow_family)
+	rules = get_relationship_rules(workflow_family="Both")
 
 	rules_by_source = defaultdict(list)
 	rules_by_target = defaultdict(list)
@@ -301,7 +301,7 @@ def build_journey(doctype: str, name: str, options: dict | None = None) -> dict:
 
 def _resolve_workflow_family(doctype: str, name: str, enabled_map: dict) -> str:
 	cfg = enabled_map.get(doctype)
-	if cfg and cfg.workflow_family in ("P2P", "O2C"):
+	if cfg and cfg.workflow_family in ("P2P", "O2C", "Manufacturing"):
 		return cfg.workflow_family
 
 	if doctype == "Payment Entry":
@@ -520,6 +520,8 @@ def _fetch_doc_summaries(doctype: str, names: list[str], enabled_map: dict) -> d
 		"company",
 		"transaction_date",
 		"posting_date",
+		"actual_start_date",
+		"planned_start_date",
 		"amended_from",
 		"is_return",
 		"return_against",
@@ -532,6 +534,17 @@ def _fetch_doc_summaries(doctype: str, names: list[str], enabled_map: dict) -> d
 		"party_name",
 		"grand_total",
 		"paid_amount",
+		"total_taxes_and_charges",
+		"total_incoming_value",
+		"total_outgoing_value",
+		"total_amount",
+		"stock_entry_type",
+		"production_item",
+		"qty",
+		"produced_qty",
+		"for_quantity",
+		"total_completed_qty",
+		"operation",
 		"currency",
 	]
 	fields = [
@@ -555,7 +568,13 @@ def _fetch_doc_summaries(doctype: str, names: list[str], enabled_map: dict) -> d
 		nid = make_node_id(doctype, r["name"])
 		docstatus = int(r.get("docstatus") or 0)
 		status = r.get("status") or _docstatus_label(docstatus)
-		tx_date = r.get("posting_date") or r.get("transaction_date")
+		tx_date = (
+			r.get("posting_date")
+			or r.get("transaction_date")
+			or r.get("actual_start_date")
+			or r.get("planned_start_date")
+		)
+		tx_date_str = str(tx_date)[:10] if tx_date else None
 		party = (
 			r.get("supplier_name")
 			or r.get("supplier")
@@ -563,7 +582,33 @@ def _fetch_doc_summaries(doctype: str, names: list[str], enabled_map: dict) -> d
 			or r.get("customer")
 			or r.get("party_name")
 			or r.get("party")
+			or r.get("stock_entry_type")
+			or r.get("production_item")
+			or r.get("operation")
 		)
+		amount = next(
+			(
+				r.get(f)
+				for f in (
+					"grand_total",
+					"paid_amount",
+					"total_taxes_and_charges",
+					"total_incoming_value",
+					"total_outgoing_value",
+					"total_amount",
+				)
+				if r.get(f) not in (None, "")
+			),
+			None,
+		)
+		metric_label = None
+		if doctype == "Work Order" and r.get("qty") is not None:
+			produced = r.get("produced_qty") or 0
+			metric_label = f"{produced:g} / {r.get('qty'):g} qty"
+		elif doctype == "Job Card":
+			completed = r.get("total_completed_qty") or 0
+			total_qty = r.get("for_quantity")
+			metric_label = f"{completed:g} / {total_qty:g} qty" if total_qty is not None else f"{completed:g} qty"
 		out[nid] = {
 			"node_id": nid,
 			"doctype": doctype,
@@ -572,9 +617,10 @@ def _fetch_doc_summaries(doctype: str, names: list[str], enabled_map: dict) -> d
 			"status": status,
 			"docstatus": docstatus,
 			"company": r.get("company"),
-			"transaction_date": str(tx_date) if tx_date else None,
+			"transaction_date": tx_date_str,
 			"party": party,
-			"amount": r.get("grand_total") if r.get("grand_total") is not None else r.get("paid_amount"),
+			"amount": amount,
+			"metric_label": metric_label,
 			"currency": r.get("currency"),
 			"is_return": bool(r.get("is_return")),
 			"return_against": r.get("return_against"),
